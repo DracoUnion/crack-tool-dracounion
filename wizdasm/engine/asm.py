@@ -235,11 +235,13 @@ def _make_statement(r: _Raw, bits: int, blk: BasicBlock, resolve) -> Statement:
         st.kind = "assign"; st.target = a(0)
         st.args = [_to_term(ops[1], bits)] if len(ops) > 1 else [Term.const(0)]
     elif mn == "cmp":
-        st.kind = "assign"; st.target = Term.const(0, "flags")
-        st.args = [Term.const(0, f"cmp({ops[0]}, {ops[1]})")] if len(ops) > 1 else []
+        st.kind = "assign"
+        st.target = Term.reg("flags")
+        st.args = [_to_term(ops[0], bits), _to_term(ops[1], bits)] if len(ops) >= 2 else []
     elif mn == "test":
-        st.kind = "assign"; st.target = Term.const(0, "flags")
-        st.args = [Term.const(0, f"test({ops[0]}, {ops[1]})")] if len(ops) > 1 else []
+        st.kind = "assign"
+        st.target = Term.reg("flags")
+        st.args = [_to_term(ops[0], bits), _to_term(ops[1], bits)] if len(ops) >= 2 else []
     elif mn in _BRANCH:
         tgt = resolve(ops[0]) if ops else None
         st.kind = "cond" if _BRANCH[mn] == "cond" else "jump"

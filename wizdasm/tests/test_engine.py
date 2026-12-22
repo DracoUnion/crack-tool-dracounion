@@ -10,6 +10,7 @@ from wizdasm.engine import cfg as engine_cfg  # noqa: E402
 from wizdasm.engine import cflow as engine_cflow  # noqa: E402
 from wizdasm.engine import dflow as engine_dflow  # noqa: E402
 from wizdasm.engine import liveness as engine_liveness  # noqa: E402
+from wizdasm.engine import vars as engine_vars  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -115,6 +116,20 @@ def test_stage5_liveness():
     assert "rbx" in lv.used, lv.used
     assert "rbx" in lv.live_out[0x401004], lv.live_out
     print("stage5 used:", sorted(lv.used))
+    assert True
+
+
+def test_stage6_variables():
+    asm = "00401000: 8b 45 08 mov eax, [ebp+8]\n00401003: 83 f8 00 cmp eax, 0\n00401006: c3 ret\n"
+    p = engine.decompile_text_to_program(asm, name="f")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    lv = engine_liveness.analyze(fn, g)
+    vs = engine_vars.analyze(fn, g, lv.used)
+    # 寄存器局部变量 + 栈内存槽 -> local_0
+    assert "rax" in vs.reg_name.values()
+    assert any(v.startswith("local_") for v in vs.mem_name.values()), vs.mem_name
+    print("stage6 locals:", vs.locals, "mem:", vs.mem_name)
     assert True
 
 
