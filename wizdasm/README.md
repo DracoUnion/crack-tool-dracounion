@@ -79,6 +79,9 @@ python wizdasm/main.py C:\Windows\System32\notepad.exe entry --count 10
 # 从任意地址反汇编
 python wizdasm/main.py C:\Windows\System32\notepad.exe disasm 0x1000 --count 10
 
+# 反汇编整个 .text 段 (不提供基址和数量)
+python wizdasm/main.py C:\Windows\System32\notepad.exe disasm
+
 # 生成 W32Dasm 风格清单
 python wizdasm/main.py C:\Windows\System32\notepad.exe listing out.txt
 

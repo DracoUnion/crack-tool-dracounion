@@ -38,6 +38,7 @@ wizdasm — 统一 Python CLI 反汇编/二进制分析工具
   python main.py notepad.exe info
   python main.py notepad.exe sections --json
   python main.py notepad.exe disasm 0x1000 --count 10
+  python main.py notepad.exe disasm              # 无 addr/count 时反汇编整个 .text
   python main.py notepad.exe scan
   python main.py classes.dex dex-classes
   python main.py a.exe b.exe pe-diff
@@ -475,6 +476,17 @@ def _resolve_disasm_va(pe: pe_mod.PEImage, addr: int):
     return off, va
 
 
+def _find_text_section(pe: pe_mod.PEImage):
+    """定位 .text 段: 优先按名字, 否则取带 CODE 特征的首个节区, 再退化为首个节区。"""
+    for sec in pe.sections:
+        if sec.name.lower() == ".text":
+            return sec
+    for sec in pe.sections:
+        if sec.characteristics & pe_mod.IMAGE_SCN_CNT_CODE:
+            return sec
+    return pe.sections[0] if pe.sections else None
+
+
 def cmd_disasm(args) -> int:
     if not disasm_mod.Disassembler.available():
         print("capstone not installed; disassembly unavailable")
@@ -483,6 +495,28 @@ def cmd_disasm(args) -> int:
     if not pe.valid:
         print(f"invalid PE: {pe.error}")
         return EXIT_FAILURE
+    buf = pe._buf
+    arch = "x64" if pe.bits == 64 else "x86"
+    dis = disasm_mod.Disassembler(arch=arch, bits=pe.bits)
+
+    if args.addr is None:
+        # 未提供基址: 以 .text 段为起点; 未提供数量时反汇编整段
+        sec = _find_text_section(pe)
+        if sec is None:
+            print("no .text section to disassemble")
+            return EXIT_FAILURE
+        off = sec.raw_address
+        size = sec.raw_size or sec.virtual_size
+        va = pe.base + sec.virtual_address
+        count = args.count if args.count is not None else 0xFFFFFFFF
+        print(f"Disasm {sec.name or '(text)'} @ 0x{va:X} "
+              f"({size} bytes, arch={arch}, bits={pe.bits}):")
+        insns = dis.disasm(buf[off:off + size], va=va,
+                           count=count, max_bytes=size)
+        for ins in insns:
+            print(f"  {ins}")
+        return EXIT_SUCCESS
+
     try:
         addr = int(args.addr, 0)
     except ValueError:
@@ -492,10 +526,8 @@ def cmd_disasm(args) -> int:
     if off is None:
         print("address not mappable")
         return EXIT_FAILURE
-    buf = pe._buf
-    arch = "x64" if pe.bits == 64 else "x86"
-    dis = disasm_mod.Disassembler(arch=arch, bits=pe.bits)
-    insns = dis.disasm(buf[off:], va=va, count=args.count)
+    count = args.count if args.count is not None else 32
+    insns = dis.disasm(buf[off:], va=va, count=count)
     print(f"Disasm @ 0x{va:X} (arch={arch}, bits={pe.bits}):")
     for ins in insns:
         print(f"  {ins}")
@@ -863,9 +895,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("file"); ap.add_argument("output", nargs="?", default=None)
 
     # 反汇编
-    ap = sub.add_parser("disasm", help="从地址反汇编 (需 capstone)")
-    ap.add_argument("file"); ap.add_argument("addr", help="RVA/VA (0x..)")
-    ap.add_argument("--count", type=int, default=32)
+    ap = sub.add_parser("disasm", help="从地址反汇编 (需 capstone); 无 addr 时反汇编整个 .text 段")
+    ap.add_argument("file")
+    ap.add_argument("addr", nargs="?", default=None,
+                   help="RVA/VA (0x..); 省略则从 .text 段起点反汇编")
+    ap.add_argument("--count", type=int, default=None,
+                   help="指令数; 省略 addr 与 count 时反汇编整个 .text 段")
     ap.add_argument("--arch", default="x86", choices=["x86", "x64", "arm", "arm64"])
     ap.add_argument("--bits", type=int, default=32, choices=[32, 64])
     ap = sub.add_parser("entry", help="从入口点反汇编 (需 capstone)")
