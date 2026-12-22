@@ -9,6 +9,7 @@ from wizdasm import engine  # noqa: E402
 from wizdasm.engine import cfg as engine_cfg  # noqa: E402
 from wizdasm.engine import cflow as engine_cflow  # noqa: E402
 from wizdasm.engine import dflow as engine_dflow  # noqa: E402
+from wizdasm.engine import liveness as engine_liveness  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -102,6 +103,18 @@ def test_stage4_dataflow():
     out = df.block_out[0x401000]
     assert out["rax"].kind == "const" and out["rax"].value == 6, out
     print("stage4 rax out:", out.get("rax"))
+    assert True
+
+
+def test_stage5_liveness():
+    p = engine.decompile_text_to_program(_ASM_LOOP, name="f")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    lv = engine_liveness.analyze(fn, g)
+    # 循环计数寄存器 rbx (=ebx 的 64 位规范名) 被读, 且跨回跳边界活跃
+    assert "rbx" in lv.used, lv.used
+    assert "rbx" in lv.live_out[0x401004], lv.live_out
+    print("stage5 used:", sorted(lv.used))
     assert True
 
 
