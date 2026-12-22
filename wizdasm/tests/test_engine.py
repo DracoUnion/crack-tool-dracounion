@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from wizdasm import engine  # noqa: E402
 from wizdasm.engine import cfg as engine_cfg  # noqa: E402
 from wizdasm.engine import cflow as engine_cflow  # noqa: E402
+from wizdasm.engine import dflow as engine_dflow  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -88,6 +89,19 @@ def test_stage3_structure():
     assert ifs, "should find an if region"
     assert ifs[0].then is not None and ifs[0].else_ is not None
     print("stage3 ok:", top, "/", top2)
+    assert True
+
+
+def test_stage4_dataflow():
+    # 常量/复制传播: mov eax,5; add eax,1  =>  块出口 rax(=eax 规范化) == const 6
+    asm = "00401000: b8 05 00 00 00 mov eax, 5\n00401001: 83 c0 01 add eax, 1\n00401004: c3 ret\n"
+    p = engine.decompile_text_to_program(asm, name="f")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    df = engine_dflow.analyze(fn, g)
+    out = df.block_out[0x401000]
+    assert out["rax"].kind == "const" and out["rax"].value == 6, out
+    print("stage4 rax out:", out.get("rax"))
     assert True
 
 
