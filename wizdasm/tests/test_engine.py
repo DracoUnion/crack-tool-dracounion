@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from wizdasm import engine  # noqa: E402
 from wizdasm.engine import cfg as engine_cfg  # noqa: E402
+from wizdasm.engine import cflow as engine_cflow  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -53,6 +54,40 @@ def test_stage2_cfg_dominators():
     assert B1 in headers
     assert 0x40100C not in headers
     print("stage2 loops:", [(hex(h), [hex(x) for x in b]) for h, b in loops])
+    assert True
+
+
+_ASM_IFELSE = """\
+00401000:  8b 45 08  mov eax, [ebp+8]
+00401003:  83 f8 00  cmp eax, 0
+00401006:  74 05     je 0040100b
+00401008:  b0 01     mov al, 1
+0040100a:  eb 01     jmp 0040100e
+0040100b:  b0 00     mov al, 0
+0040100e:  c3        ret
+"""
+
+
+def test_stage3_structure():
+    # 循环 -> while 区域
+    p = engine.decompile_text_to_program(_ASM_LOOP, name="f")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    top = engine_cflow.build_structure(fn, g)
+    kinds = [c.kind for c in top.children]
+    assert "while" in kinds
+    w = next(c for c in top.children if c.kind == "while")
+    assert w.loop_header == 0x401004 and w.body is not None
+
+    # if/else -> if 区域 (then/else 非空, 且序列在汇合点继续)
+    p2 = engine.decompile_text_to_program(_ASM_IFELSE, name="f")
+    fn2 = p2.functions[0]
+    g2 = engine_cfg.build(fn2)
+    top2 = engine_cflow.build_structure(fn2, g2)
+    ifs = [c for c in top2.children if c.kind == "if"]
+    assert ifs, "should find an if region"
+    assert ifs[0].then is not None and ifs[0].else_ is not None
+    print("stage3 ok:", top, "/", top2)
     assert True
 
 
