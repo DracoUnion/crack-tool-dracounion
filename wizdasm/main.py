@@ -18,6 +18,8 @@ wizdasm — 统一 Python CLI 反汇编/二进制分析工具
                  -> unpack / pack / iat / rebuild-imports
   反汇编:        W32Dasm / CmpDisasm (capstone)
                  -> disasm / entry / listing / xrefs
+  反编译:        snowman (nc/core: irgen -> likec -> TreePrinter) 思路
+                 -> decomp (反汇编文本 -> C, 纯标准库线性反编译器)
   .NET:          de4dot / dnSpy / ILSpy / Mono.Cecil / .NET Reactor
                  -> dotnet / net-info / net-strings
   Android/DEX:   dex2jar / baksmali / smali / JADX
@@ -39,6 +41,8 @@ wizdasm — 统一 Python CLI 反汇编/二进制分析工具
   python main.py notepad.exe sections --json
   python main.py notepad.exe disasm 0x1000 --count 10
   python main.py notepad.exe disasm              # 无 addr/count 时反汇编整个 .text
+  python main.py notepad.exe decomp              # 不对: decomp 输入是反汇编文本文件
+  python main.py out.txt decomp --name main      # 反汇编文本 -> C 代码
   python main.py notepad.exe scan
   python main.py classes.dex dex-classes
   python main.py a.exe b.exe pe-diff
@@ -77,6 +81,7 @@ from wizdasm import dotnet as dotnet_mod
 from wizdasm import android as android_mod
 from wizdasm import diff as diff_mod
 from wizdasm import asmutil as asmutil_mod
+from wizdasm import decomp as decomp_mod
 
 
 # --------------------------------------------------------------------------- #
@@ -845,6 +850,32 @@ def cmd_bytes_to_asm(args) -> int:
     return EXIT_SUCCESS
 
 
+# --- 反编译 (对齐 snowman irgen -> likec) ---------------------------------
+def cmd_decomp(args) -> int:
+    if args.asm == "-":
+        text = sys.stdin.read()
+    else:
+        try:
+            with open(args.asm, "r", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError as e:
+            print(f"cannot read {args.asm}: {e}")
+            return EXIT_FAILURE
+    c = decomp_mod.decompile_to_c(text, arch=args.arch, bits=args.bits,
+                                  name=args.name)
+    if args.json:
+        _print({"arch": args.arch, "bits": args.bits, "name": args.name, "c": c},
+               as_json=True)
+        return EXIT_SUCCESS
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as f:
+            f.write(c)
+        print(f"decomp written -> {args.output}")
+    else:
+        sys.stdout.write(c)
+    return EXIT_SUCCESS
+
+
 # --- 参数构建 ---------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -960,6 +991,15 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--arch", default="x86", choices=["x86", "x64", "arm", "arm64"])
     ap.add_argument("--bits", type=int, default=32, choices=[32, 64])
 
+    # 反编译 (对齐 snowman)
+    ap = sub.add_parser("decomp", help="反汇编文本 -> C 代码 (线性反编译器, 对齐 snowman)")
+    ap.add_argument("asm", help="反汇编文本文件, '-' 表示标准输入")
+    ap.add_argument("--arch", default="x64", choices=["x86", "x64", "arm", "arm64"])
+    ap.add_argument("--bits", type=int, default=64, choices=[32, 64])
+    ap.add_argument("--name", default="func", help="C 函数名 (默认 func)")
+    ap.add_argument("--output", default=None, help="写出 C 文件 (默认打印到 stdout)")
+    ap.add_argument("--json", action="store_true", help="JSON 输出")
+
     return p
 
 
@@ -984,6 +1024,7 @@ _HANDLERS = {
     "diff": cmd_diff, "pe-diff": cmd_pe_diff,
     "asm-query": cmd_asm_query, "asm-list": cmd_asm_list,
     "asm-to-bytes": cmd_asm_to_bytes, "bytes-to-asm": cmd_bytes_to_asm,
+    "decomp": cmd_decomp,
 }
 
 

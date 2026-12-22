@@ -28,6 +28,7 @@ wizdasm/
 | 壳检测 | `scan` | PEiD / DIE / ExeinfoPE / ProtectionID / ScanId / DNiD |
 | 脱壳/IAT | `unpack pack iat rebuild-imports` | UPX / ASPack / PECompact / Nspack / Scylla / ImportREConstructor / CHimpREC |
 | 反汇编 | `disasm entry listing xrefs` | W32Dasm / CmpDisasm (capstone) |
+| 反编译 | `decomp` | snowman (nc/core 的 irgen -> likec -> TreePrinter 思路, 纯标准库) |
 | .NET | `dotnet net-info net-strings` | de4dot / dnSpy / ILSpy / Mono.Cecil |
 | Android/DEX | `dex-header dex-classes dex-strings dex-disasm dex2jar` | dex2jar / baksmali / smali / JADX |
 | 资源 | `res-list res-export res-replace` | ResourceHacker / ResHacker / PEExplorer |
@@ -84,6 +85,10 @@ python wizdasm/main.py C:\Windows\System32\notepad.exe disasm
 
 # 生成 W32Dasm 风格清单
 python wizdasm/main.py C:\Windows\System32\notepad.exe listing out.txt
+
+# 反汇编文本 -> C 代码 (线性反编译器, 对齐 snowman, 纯标准库)
+python wizdasm/main.py mylist.asm decomp --name main
+python wizdasm/main.py - decomp < mylist.asm       # 从标准输入读反汇编
 
 # IAT 槽位
 python wizdasm/main.py C:\Windows\System32\notepad.exe iat
