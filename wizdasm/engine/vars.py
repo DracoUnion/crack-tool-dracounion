@@ -15,6 +15,24 @@ from .ir import CFG, Function, Statement, Term
 
 _STACK_BASES = {"rsp", "esp", "rbp", "ebp"}
 
+_FAMILIES = {
+    "rax": ["rax", "eax", "ax", "al", "ah"], "rcx": ["rcx", "ecx", "cx", "cl", "ch"],
+    "rdx": ["rdx", "edx", "dx", "dl", "dh"], "rbx": ["rbx", "ebx", "bx", "bl", "bh"],
+    "rsp": ["rsp", "esp", "sp", "spl"], "rbp": ["rbp", "ebp", "bp", "bpl"],
+    "rsi": ["rsi", "esi", "si", "sil"], "rdi": ["rdi", "edi", "di", "dil"],
+    **{f"r{n}": [f"r{n}", f"r{n}d", f"r{n}w", f"r{n}b"] for n in range(8, 16)},
+    **{b32: [b32, b32[1:], b32[1] + "l", b32[1] + "h"]
+       for b32 in ("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi")},
+}
+
+
+def _alias_all(reg_name: Dict[str, str]):
+    """为已用基址寄存器补全其大小变体 (eax/ax/al -> 基址), 使 cgen 命名一致。"""
+    for base, variants in _FAMILIES.items():
+        if base in reg_name:
+            for v in variants:
+                reg_name.setdefault(v, base)
+
 
 def _iter_terms(s: Statement) -> Iterator[Term]:
     if s.target is not None:
@@ -57,23 +75,34 @@ class Variables:
         return t.text
 
 
+def _walk_stmt_terms(s: Statement) -> Iterator[Term]:
+    """遍历语句的所有 (递归) 操作数 Term。"""
+    for t in ([s.target] if s.target is not None else []) + list(s.args):
+        yield t
+        stack = list(t.children) if t is not None else []
+        while stack:
+            c = stack.pop()
+            yield c
+            stack.extend(c.children)
+
+
 def analyze(fn: Function, cfg: CFG, used: Set[str]) -> Variables:
-    # 声明需要的寄存器 = liveness.used ∪ 所有语句里出现 (目标/操作数) 的寄存器
+    # 声明需要的寄存器 = liveness.used ∪ 所有语句里出现 (目标/操作数, 递归) 的寄存器
     regs: Set[str] = set(used)
     for b in cfg.blocks:
         for s in b.statements:
-            if s.target is not None and s.target.kind == "var":
-                regs.add(s.target.text)
-            for a in s.args:
-                _collect_regs(a, regs)
+            for t in _walk_stmt_terms(s):
+                if t.kind == "var" and t.text != "flags":
+                    regs.add(t.text)
     regs.discard("flags")
     reg_name: Dict[str, str] = {r: r for r in sorted(regs)}
+    _alias_all(reg_name)
     mem_name: Dict[str, str] = {}
     local_idx = 0
     mem_idx = 0
     for b in cfg.blocks:
         for s in b.statements:
-            for t in _iter_terms(s):
+            for t in _walk_stmt_terms(s):
                 if t.kind == "mem" and t.text:
                     key = _mem_key(t)
                     if key in mem_name:
@@ -90,5 +119,7 @@ def analyze(fn: Function, cfg: CFG, used: Set[str]) -> Variables:
         locals_list.append(r)
     for m in mem_name.values():
         locals_list.append(m)
+    # 去重 (别名变体都映射到同一基址), 保持顺序
+    locals_list = list(dict.fromkeys(locals_list))
     return Variables(reg_name=reg_name, mem_name=mem_name,
                      locals=locals_list)

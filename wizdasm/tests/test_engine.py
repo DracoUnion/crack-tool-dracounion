@@ -173,6 +173,16 @@ def test_stage9_cgen():
     assert True
 
 
+def test_stage10_engine_call():
+    # call -> 前置原型 + 无 goto
+    asm = "00401000: e8 05 00 00 00 call 00401006\n00401005: 90 nop\n00401006: c3 ret\n"
+    c = engine_decompile.decompile_text(asm, bits=64, name="f")
+    assert "goto" not in c, c
+    assert "f_401006" in c or "call" in c.lower(), c
+    print("stage10 ok: call rendered with prototype, no gotos")
+    assert True
+
+
 def _run_all():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

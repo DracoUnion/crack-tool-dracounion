@@ -62,8 +62,13 @@ class _Cflow:
         from .cfg import _rpo
         self._rpo_index = {a: i for i, a in enumerate(
             _rpo(cfg.blocks, cfg.entry, cfg.successors))}
+        self._MAX_DEPTH = 4   # 结构化归约的嵌套上限, 超过则退化为 block
+        self._reach_cache: Dict[int, Set[int]] = {}
 
-    def _fwd_reach(self, start: int, cap: int = 128) -> Set[int]:
+    def _fwd_reach(self, start: int, cap: int = 48) -> Set[int]:
+        hit = self._reach_cache.get(start)
+        if hit is not None:
+            return hit
         reach: Set[int] = {start}
         stack = [start]
         step = 0
@@ -74,6 +79,7 @@ class _Cflow:
                 if s not in reach and s != start and s in self.cfg.successors:
                     reach.add(s)
                     stack.append(s)
+        self._reach_cache[start] = reach
         return reach
 
     def _merge_point(self, a: int, b: int, exit: int) -> Optional[int]:
@@ -105,9 +111,9 @@ class _Cflow:
     def build(self) -> Region:
         """整个函数的结构化 Region (顶层 seq)。"""
         exit_addr = END
-        return self._range(self.fn.entry, exit_addr, set(self.cfg.successors.keys()))
+        return self._range(self.fn.entry, exit_addr, set(self.cfg.successors.keys()), 0)
 
-    def _range(self, entry: int, exit: int, avail: Set[int]) -> Region:
+    def _range(self, entry: int, exit: int, avail: Set[int], depth: int = 0) -> Region:
         top = Region("seq")
         cur = entry
         seen: Set[int] = set()
@@ -126,7 +132,7 @@ class _Cflow:
                 body = self.loops[cur]
                 saved = self.loops.pop(cur)          # 防止体内再把自己当循环 (递归死循环)
                 try:
-                    inner = self._range(cur, exit, set(body))
+                    inner = self._range(cur, exit, set(body), depth + 1)
                 finally:
                     self.loops[cur] = saved
                 cond = self.loop_condition(cur) or Term.const(1, "true")
@@ -139,7 +145,7 @@ class _Cflow:
                 for x in body:
                     avail.discard(x)
             else:
-                got = self._maybe_if(cur, exit, avail)
+                got = self._maybe_if(cur, exit, avail, depth)
                 if got is not None:
                     r, merge = got
                     top.children.append(r)
@@ -165,11 +171,14 @@ class _Cflow:
             return x if x in self.cfg.successors else exit
         return exit
 
-    def _maybe_if(self, cur: int, exit: int, avail: Set[int]) -> Optional[tuple]:
+    def _maybe_if(self, cur: int, exit: int, avail: Set[int],
+                  depth: int = 0) -> Optional[tuple]:
         """简单 if: cond 分支的取/不取后继 (taken target + fall-through) 汇合, 且非后跳。
 
-        返回 (Region, merge_addr) 或 None。
+        返回 (Region, merge_addr) 或 None。超过嵌套深度上限则退化 (返回 None)。
         """
+        if depth >= self._MAX_DEPTH:
+            return None
         blk = self.fn.by_addr.get(cur)
         if blk is None:
             return None
@@ -186,8 +195,8 @@ class _Cflow:
         merge = self._merge_point(a, b, exit)
         if merge is None:
             merge = exit
-        then_r = self._range(a, merge, set(avail))
-        else_r = self._range(b, merge, set(avail))
+        then_r = self._range(a, merge, set(avail), depth + 1)
+        else_r = self._range(b, merge, set(avail), depth + 1)
         return Region("if", cond=cond_stmt.target, then=then_r, else_=else_r,
                       branch=cond_stmt, merge=merge), merge
 

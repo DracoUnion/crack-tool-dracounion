@@ -28,7 +28,7 @@ wizdasm/
 | 壳检测 | `scan` | PEiD / DIE / ExeinfoPE / ProtectionID / ScanId / DNiD |
 | 脱壳/IAT | `unpack pack iat rebuild-imports` | UPX / ASPack / PECompact / Nspack / Scylla / ImportREConstructor / CHimpREC |
 | 反汇编 | `disasm entry listing xrefs` | W32Dasm / CmpDisasm (capstone) |
-| 反编译 | `decomp` | snowman (nc/core 的 irgen -> likec -> TreePrinter 思路, 纯标准库) |
+| 反编译 | `decomp` | snowman 引擎 (Python 复刻 nc/core 的 12 段管线: IR/CFG/支配/循环/数据流/活跃/变量/类型/形参/C 生成) + 旧线性反编译器 `--linear` |
 | .NET | `dotnet net-info net-strings` | de4dot / dnSpy / ILSpy / Mono.Cecil |
 | Android/DEX | `dex-header dex-classes dex-strings dex-disasm dex2jar` | dex2jar / baksmali / smali / JADX |
 | 资源 | `res-list res-export res-replace` | ResourceHacker / ResHacker / PEExplorer |
@@ -86,9 +86,14 @@ python wizdasm/main.py C:\Windows\System32\notepad.exe disasm
 # 生成 W32Dasm 风格清单
 python wizdasm/main.py C:\Windows\System32\notepad.exe listing out.txt
 
-# 反汇编文本 -> C 代码 (线性反编译器, 对齐 snowman, 纯标准库)
+# 反汇编文本 -> C 代码 (snowman 引擎, 纯标准库)
 python wizdasm/main.py mylist.asm decomp --name main
 python wizdasm/main.py - decomp < mylist.asm       # 从标准输入读反汇编
+python wizdasm/main.py mylist.asm decomp --linear   # 用旧的线性反编译器 (引擎异常时的回退)
+
+# 端到端: 用 listing 生成反汇编再反编译
+python wizdasm/main.py a.exe listing > a.lst
+python wizdasm/main.py a.lst decomp --bits 64 --name a
 
 # IAT 槽位
 python wizdasm/main.py C:\Windows\System32\notepad.exe iat
@@ -104,6 +109,24 @@ python wizdasm/main.py a.exe b.exe pe-diff
 # x86 指令查询
 python wizdasm/main.py asm-query "xor eax, eax"
 ```
+
+## snowman 反编译引擎 (`wizdasm/engine/`)
+
+`decomp` 子命令默认驱动一个纯标准库的 **snowman 反编译引擎** (Python 复刻
+`../snowman` 的 `nc/core` 12 段管线)。输入反汇编文本, 输出结构化、可编译的 C:
+
+```
+反汇编文本 -> IR(阶段1) -> CFG+支配(2) -> 结构化控制流 cflow(3)
+           -> 数据流 dflow(4) -> 活跃变量 liveness(5) -> 变量 vars(6)
+           -> 类型 types(7) -> 形参 signature(8) -> C 生成 cgen(9) -> CLI(10)
+```
+
+- 结构化控制流: 自然循环归约成 `while`/`do`, 汇合的 2-way 分支归约成 `if/else`,
+  残留不可约跳转抑制为注释, 不产生 goto 平铺。
+- 寄存器/内存临时量映射为具名局部变量; `cmp`/`test` + 条件跳转还原为比较; 常量可内联。
+- 引擎异常时自动回退到旧的**线性**反编译器 (`engine/decomp.py`, 用 `--linear` 强制)。
+- 已验证: 真实 PE 的整段 `.text` 反编译结果经 `gcc` 编译 0 错误。
+- 测试: `python wizdasm/tests/test_engine.py` (逐阶段断言)。
 
 ## 注意
 

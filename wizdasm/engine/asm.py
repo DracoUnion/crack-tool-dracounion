@@ -65,20 +65,20 @@ def _to_term(op: str, bits: int) -> Term:
     m = re.search(r"\[([^\]]*)\]", o)
     if m:
         core = m.group(1).strip().lower()
-        base = ""
-        disp = 0
-        mm = re.match(r"^([a-z_][a-z0-9]*)\s*([+-])\s*([0-9a-fx$]+)$", core)
-        if mm and re.search(r"[a-z]", core):
-            base = canon_register(mm.group(1), bits) if is_register(mm.group(1), bits) else mm.group(1)
-            d = _parse_imm(mm.group(3)) or 0
-            disp = d if mm.group(2) == "+" else -d
-        elif re.search(r"[a-z]", core):
-            base = canon_register(core, bits) if is_register(core, bits) else core
-        else:
-            disp = _parse_imm(core) or 0
-        if base in ("", "rip"):
-            return Term.const(disp, o) if base == "rip" else Term.mem("", disp, o)
-        return Term.mem(base, disp, o)
+        regs = [x for x in re.findall(r"[a-z]+", core) if is_register(x, bits)]
+        has_scale = "*" in core
+        if len(regs) == 1 and not has_scale and regs[0] != "rip":
+            base = canon_register(regs[0], bits)
+            rest = core.replace(regs[0], "", 1)
+            mi = re.search(r"([+-])\s*(0x[0-9a-f]+|\d+)", rest)
+            disp = 0
+            if mi:
+                d = _parse_imm(mi.group(2)) or 0
+                disp = d if mi.group(1) == "+" else -d
+            return Term.mem(base, disp, o)
+        # 复杂/索引/比例/绝对/rip -> 不透明内存槽 (base 空, 不注入寄存器名)
+        disp = _parse_imm(core.strip()) if re.search(r"[0-9a-f]", core) and not regs else 0
+        return Term.mem("", disp, o)
     if re.match(r"^[A-Za-z_]\w*$", o):
         return Term("var", o)          # 外部命名符号
     return Term("intrinsic", o)

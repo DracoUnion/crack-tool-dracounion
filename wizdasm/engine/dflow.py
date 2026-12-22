@@ -97,18 +97,19 @@ def analyze(fn: Function, cfg: CFG) -> Dataflow:
 
     from .cfg import _rpo
     order = _rpo(blocks, cfg.entry, cfg.successors)
+    bmap = {b.address: b for b in blocks}
     changed = True
     guard = 0
     while changed:
         guard += 1
-        if guard > 1000:
+        if guard > 40:
             break
         changed = False
         for addr in order:
             preds = cfg.predecessors.get(addr, [])
-            ins = [_out_of(p, out_st, in_st, addr) for p in preds]
+            ins = [_out_of(p, out_st, in_st) for p in preds]
             new_in = _merge(ins) if ins else {}
-            blk = _block_by_addr(cfg, addr)
+            blk = bmap[addr]
             new_out, snap = _transfer(blk, new_in)
             if new_in != in_st[addr] or new_out != out_st[addr]:
                 in_st[addr] = new_in

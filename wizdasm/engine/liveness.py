@@ -65,7 +65,7 @@ def analyze(fn: Function, cfg: CFG) -> Liveness:
     guard = 0
     while changed:
         guard += 1
-        if guard > 1000:
+        if guard > 40:
             break
         changed = False
         for addr in order:

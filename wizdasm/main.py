@@ -861,16 +861,27 @@ def cmd_decomp(args) -> int:
         except OSError as e:
             print(f"cannot read {args.asm}: {e}")
             return EXIT_FAILURE
-    c = decomp_mod.decompile_to_c(text, arch=args.arch, bits=args.bits,
-                                  name=args.name)
+    used_engine = False
+    if not args.linear:
+        try:
+            from wizdasm.engine import decompile as _engine
+            c = _engine.decompile_text(text, arch=args.arch, bits=args.bits,
+                                       name=args.name)
+            used_engine = True
+        except Exception:
+            c = decomp_mod.decompile_to_c(text, arch=args.arch, bits=args.bits,
+                                          name=args.name)
+    else:
+        c = decomp_mod.decompile_to_c(text, arch=args.arch, bits=args.bits,
+                                      name=args.name)
     if args.json:
-        _print({"arch": args.arch, "bits": args.bits, "name": args.name, "c": c},
-               as_json=True)
+        _print({"arch": args.arch, "bits": args.bits, "name": args.name,
+                "engine": used_engine, "c": c}, as_json=True)
         return EXIT_SUCCESS
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(c)
-        print(f"decomp written -> {args.output}")
+        print(f"decomp written -> {args.output}" + ("  (snowman engine)" if used_engine else ""))
     else:
         sys.stdout.write(c)
     return EXIT_SUCCESS
@@ -998,6 +1009,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--bits", type=int, default=64, choices=[32, 64])
     ap.add_argument("--name", default="func", help="C 函数名 (默认 func)")
     ap.add_argument("--output", default=None, help="写出 C 文件 (默认打印到 stdout)")
+    ap.add_argument("--linear", action="store_true",
+                   help="用旧的线性反编译器 (默认用 snowman 引擎)")
     ap.add_argument("--json", action="store_true", help="JSON 输出")
 
     return p
