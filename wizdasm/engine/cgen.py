@@ -206,13 +206,23 @@ def generate_function(fn: Function, cfg: CFG, region: Region, df, lv, vs, ty, si
                       bits: int = 64) -> str:
     c = _Ctx(vs, ty, df, bits)
     wtype = c.wtype
-    # 声明实际会渲染到的所有变量名 (寄存器/内存), 保证每个名字都有声明
+    # 声明实际会渲染到的所有变量名 (递归遍历操作数树, 保证每个名字都有声明)
     used_names = set()
+
+    def walk(t: Optional[Term]):
+        if t is None:
+            return
+        if t.kind in ("var", "mem"):
+            used_names.add(c.var(t))
+        for ch in t.children:
+            walk(ch)
+
     for b in cfg.blocks:
         for s in b.statements:
-            for t in ([s.target] if s.target is not None else []) + list(s.args):
-                if t is not None and t.kind in ("var", "mem"):
-                    used_names.add(c.var(t))
+            if s.target is not None:
+                walk(s.target)
+            for a in s.args:
+                walk(a)
     decls: List[str] = [f"    {wtype} stack[256]; {wtype} sp = 0;"]
     for name in sorted(used_names):
         if name == "flags" or not re.match(r"^[A-Za-z_]\w*$", name):

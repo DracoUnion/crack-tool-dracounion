@@ -43,6 +43,15 @@ def test_stage1_program():
     assert True
 
 
+def test_stage1_function_split():
+    # 中段 ret 且其后不被跳转目标指向 -> 切分为两个函数 (而非一个巨型函数)
+    asm = "00401000: b8 01 00 00 00 mov eax, 1\n00401003: c3 ret\n00401004: bb 02 00 00 00 mov ebx, 2\n00401007: c3 ret\n"
+    p = engine.decompile_text_to_program(asm, name="f")
+    assert len(p.functions) == 2, [len(f.blocks) for f in p.functions]
+    print("stage1 split: %d funcs, blocks=%s" % (len(p.functions), [len(f.blocks) for f in p.functions]))
+    assert True
+
+
 def test_stage2_cfg_dominators():
     p = engine.decompile_text_to_program(_ASM_LOOP, name="sum_loop")
     fn = p.functions[0]

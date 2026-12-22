@@ -128,15 +128,46 @@ def parse_lines(text: str) -> List[_Raw]:
 
 def build_program(text: str, arch: str = "x64", bits: int = 64,
                   name: str = "func") -> Program:
-    """反汇编文本 -> 单函数 Program (阶段 1: 块划分 + 语句 IR + 后继/分支目标)。"""
+    """反汇编文本 -> Program (阶段 1: 按 ret 边界切分为多个函数 + 块划分 + 语句 IR)。
+
+    每个 "函数" 是一段以 ret 结束、且下一段不被任何跳/分支目标指向的代码;
+    按函数逐个分析 (而非把整段 .text 当一个巨型函数), 既更快也更贴近
+    snowman 的按函数反编译。
+    """
     raws = parse_lines(text)
     if not raws:
         return Program(arch=arch, bits=bits)
 
-    addr_of = {r.addr: r for r in raws}
-    entry = raws[0].addr
-    addrs_in_order = [r.addr for r in raws]
-    idx_of = {a: i for i, a in enumerate(addrs_in_order)}
+    # 收集所有跳/分支目标地址, 用于识别函数边界
+    targets: set = set()
+    for r in raws:
+        if r.mnem in _BRANCH and r.ops:
+            v = _parse_imm(r.ops[0])
+            if v is not None:
+                targets.add(v)
+
+    # 切分: index 0 或 (上一行是 ret 且本行地址非跳转目标) 为新函数起点
+    groups: List[List[_Raw]] = []
+    start = 0
+    for i in range(1, len(raws)):
+        if raws[i - 1].mnem == "ret" and raws[i].addr not in targets:
+            groups.append(raws[start:i])
+            start = i
+    groups.append(raws[start:])
+
+    prog = Program(arch=arch, bits=bits, instruction_count=len(raws))
+    multi = len(groups) > 1
+    for i, g in enumerate(groups):
+        fn_name = name if (not multi or i == 0) else f"{name}_{i}"
+        prog.add_function(_build_function(g, fn_name, bits))
+    return prog
+
+
+def _build_function(group: List[_Raw], name: str, bits: int) -> Function:
+    """一段指令 (一个函数) -> Function: 块划分 + 语句 IR + 后继/分支目标。"""
+    addr_of = {r.addr: r for r in group}
+    entry = group[0].addr
+    addrs_in_order = [r.addr for r in group]
 
     def resolve(target_token: str) -> Optional[int]:
         v = _parse_imm(target_token)
@@ -146,18 +177,18 @@ def build_program(text: str, arch: str = "x64", bits: int = 64,
 
     # 块起点 = 入口 + 跳/分支目标 + 每条分支后的 fall-through 指令
     starts = {entry}
-    for i, r in enumerate(raws):
+    for i, r in enumerate(group):
         if r.mnem in _BRANCH:
             if r.ops:
                 t = resolve(r.ops[0])
                 if t is not None:
                     starts.add(t)
-            if i + 1 < len(raws):
-                starts.add(raws[i + 1].addr)
+            if i + 1 < len(group):
+                starts.add(group[i + 1].addr)
 
     blocks: List[BasicBlock] = []
     cur: Optional[BasicBlock] = None
-    for r in raws:
+    for r in group:
         if r.addr in starts or cur is None:
             cur = BasicBlock(address=r.addr)
             blocks.append(cur)
@@ -169,7 +200,7 @@ def build_program(text: str, arch: str = "x64", bits: int = 64,
     for b in blocks:
         last_stmt = b.statements[-1]
         b.branch_targets = [s.target.value for s in b.statements
-                           if s.kind == "cond" and s.target and s.target.value]
+                            if s.kind == "cond" and s.target and s.target.value]
         if last_stmt.kind == "ret":
             b.successor = None
             continue
@@ -180,9 +211,7 @@ def build_program(text: str, arch: str = "x64", bits: int = 64,
     for b in blocks:
         for s in b.statements:
             s.block = b
-    prog = Program(arch=arch, bits=bits, instruction_count=len(raws))
-    prog.add_function(fn)
-    return prog
+    return fn
 
 
 def _make_statement(r: _Raw, bits: int, blk: BasicBlock, resolve) -> Statement:
