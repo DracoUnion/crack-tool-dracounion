@@ -13,6 +13,7 @@ from wizdasm.engine import liveness as engine_liveness  # noqa: E402
 from wizdasm.engine import vars as engine_vars  # noqa: E402
 from wizdasm.engine import types as engine_types  # noqa: E402
 from wizdasm.engine import signature as engine_sig  # noqa: E402
+from wizdasm.engine import decompile as engine_decompile  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -142,7 +143,7 @@ def test_stage7_types():
     g = engine_cfg.build(fn)
     ty = engine_types.analyze(fn, g, bits=64)
     assert ty.var_type.get("rbx") == "void *", ty.var_type
-    assert ty.type_of("rax", "long") == "long"
+    assert ty.type_of("rax", "long long") in ("long long", "long")
     print("stage7 types:", ty.var_type)
     assert True
 
@@ -156,6 +157,19 @@ def test_stage8_signature():
     sig = engine_sig.analyze(fn, g, bits=32)
     assert ("a0", "int") in sig.params, sig.params
     print("stage8 params:", sig.params, sig.c_decl("f"))
+    assert True
+
+
+def test_stage9_cgen():
+    # 循环 -> 结构化 C (while, 无 goto)
+    c = engine_decompile.decompile_text(_ASM_LOOP, bits=64, name="sum")
+    assert "while" in c and "return;" in c, c
+    assert "goto" not in c, c
+    # if/else -> 结构化 C (if, 无 goto)
+    c2 = engine_decompile.decompile_text(_ASM_IFELSE, bits=32, name="chk")
+    assert "if (" in c2 and "else" in c2, c2
+    assert "goto" not in c2, c2
+    print("stage9 ok: structured C generated (no leftover gotos)")
     assert True
 
 

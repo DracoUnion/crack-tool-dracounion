@@ -23,6 +23,15 @@ def _iter_terms(s: Statement) -> Iterator[Term]:
         yield a
 
 
+def _collect_regs(t: Term, out: Set[str]):
+    if t is None:
+        return
+    if t.kind == "var" and t.text != "flags":
+        out.add(t.text)
+    for c in t.children:
+        _collect_regs(c, out)
+
+
 def _mem_key(t: Term) -> str:
     base = t.children[0].text if t.children else ""
     return f"{base}|{t.value}"
@@ -49,7 +58,16 @@ class Variables:
 
 
 def analyze(fn: Function, cfg: CFG, used: Set[str]) -> Variables:
-    reg_name: Dict[str, str] = {r: r for r in sorted(used)}
+    # 声明需要的寄存器 = liveness.used ∪ 所有语句里出现 (目标/操作数) 的寄存器
+    regs: Set[str] = set(used)
+    for b in cfg.blocks:
+        for s in b.statements:
+            if s.target is not None and s.target.kind == "var":
+                regs.add(s.target.text)
+            for a in s.args:
+                _collect_regs(a, regs)
+    regs.discard("flags")
+    reg_name: Dict[str, str] = {r: r for r in sorted(regs)}
     mem_name: Dict[str, str] = {}
     local_idx = 0
     mem_idx = 0

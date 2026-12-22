@@ -20,7 +20,7 @@ def _is_lea(s: Statement) -> bool:
 
 
 def _word(bits: int) -> str:
-    return "long" if bits == 64 else "int"
+    return "long long" if bits == 64 else "int"
 
 
 @dataclass

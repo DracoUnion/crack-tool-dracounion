@@ -29,6 +29,8 @@ class Region:
     statements: List[Statement] = field(default_factory=list)  # block
     address: int = 0
     loop_header: int = -1
+    branch: Optional[Statement] = None           # 产生该区域的条件/分支语句
+    merge: int = -1                              # if/loop 的汇合/落点 (供 cgen 抑制残留跳)
 
     def __str__(self) -> str:
         if self.kind == "while" or self.kind == "do":
@@ -88,13 +90,17 @@ class _Cflow:
         out = [x for x in out if x is not None]
         return out if out else ([END] if _block_ends_in_ret(self.cfg, addr, self.fn) else [END])
 
-    def loop_condition(self, header: int) -> Optional[Term]:
-        """后跳边的条件 (该循环体内跳回 header 的 cond 语句)。"""
+    def loop_branch(self, header: int) -> Optional[Statement]:
+        """跳回 header 的后跳 cond 语句。"""
         for b in self.cfg.blocks:
             for s in b.statements:
                 if s.kind == "cond" and s.target and s.target.value == header:
-                    return s.target
+                    return s
         return None
+
+    def loop_condition(self, header: int) -> Optional[Term]:
+        s = self.loop_branch(header)
+        return s.target if s else None
 
     def build(self) -> Region:
         """整个函数的结构化 Region (顶层 seq)。"""
@@ -124,8 +130,11 @@ class _Cflow:
                 finally:
                     self.loops[cur] = saved
                 cond = self.loop_condition(cur) or Term.const(1, "true")
+                br = self.loop_branch(cur)
+                loop_exit = self._loop_exit(cur, body, exit)
                 top.children.append(Region("while", cond=cond, body=inner,
-                                           address=cur, loop_header=cur))
+                                           address=cur, loop_header=cur,
+                                           branch=br, merge=loop_exit))
                 cur = self._loop_exit(cur, body, exit)
                 for x in body:
                     avail.discard(x)
@@ -179,7 +188,8 @@ class _Cflow:
             merge = exit
         then_r = self._range(a, merge, set(avail))
         else_r = self._range(b, merge, set(avail))
-        return Region("if", cond=cond_stmt.target, then=then_r, else_=else_r), merge
+        return Region("if", cond=cond_stmt.target, then=then_r, else_=else_r,
+                      branch=cond_stmt, merge=merge), merge
 
 
 def build_structure(fn: Function, cfg: CFG) -> Region:
