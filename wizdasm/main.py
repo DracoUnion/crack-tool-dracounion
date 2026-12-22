@@ -851,6 +851,32 @@ def cmd_bytes_to_asm(args) -> int:
 
 
 # --- 反编译 (对齐 snowman irgen -> likec) ---------------------------------
+def _stage_logger(verbose: bool, quiet: bool):
+    """构造 decomp 各阶段进度/日志回调 (写 stderr, 不动 stdout)."""
+    if quiet:
+        return lambda *a, **k: None
+    tty = sys.stderr.isatty()
+    bar_w = 22
+
+    def on_stage(idx, total, name, detail, ms):
+        if verbose:
+            det = "  " + ", ".join(f"{k}={v}" for k, v in detail.items())
+            sys.stderr.write("[{:>2}/{}] {:8}  {:>8.0f}ms{}\n".format(
+                idx + 1, total, name, ms, det))
+        elif tty:
+            fill = int(bar_w * (idx + 1) / total)
+            bar = "#" * fill + "-" * (bar_w - fill)
+            sys.stderr.write("\r[{}] {:>2}/{} {:8} {:>6.0f}ms".format(
+                bar, idx + 1, total, name, ms))
+            if idx + 1 == total:
+                sys.stderr.write("\n")
+        else:
+            sys.stderr.write("[{:>2}/{}] {:8}  {:>8.0f}ms\n".format(
+                idx + 1, total, name, ms))
+        sys.stderr.flush()
+    return on_stage
+
+
 def cmd_decomp(args) -> int:
     if args.asm == "-":
         text = sys.stdin.read()
@@ -861,14 +887,18 @@ def cmd_decomp(args) -> int:
         except OSError as e:
             print(f"cannot read {args.asm}: {e}")
             return EXIT_FAILURE
+    logger = _stage_logger(getattr(args, "verbose", False),
+                           getattr(args, "quiet", False))
     used_engine = False
     if not args.linear:
         try:
             from wizdasm.engine import decompile as _engine
             c = _engine.decompile_text(text, arch=args.arch, bits=args.bits,
-                                       name=args.name)
+                                       name=args.name, on_stage=logger)
             used_engine = True
         except Exception:
+            if not args.quiet:
+                sys.stderr.write("[decomp] 引擎异常, 回退到线性反编译器\n")
             c = decomp_mod.decompile_to_c(text, arch=args.arch, bits=args.bits,
                                           name=args.name)
     else:
@@ -1011,6 +1041,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--output", default=None, help="写出 C 文件 (默认打印到 stdout)")
     ap.add_argument("--linear", action="store_true",
                    help="用旧的线性反编译器 (默认用 snowman 引擎)")
+    ap.add_argument("--quiet", "-q", action="store_true",
+                   help="不输出各阶段进度/日志")
+    ap.add_argument("--verbose", "-v", action="store_true",
+                   help="输出各阶段耗时与统计 (funcs/blocks/locals/params 等)")
     ap.add_argument("--json", action="store_true", help="JSON 输出")
 
     return p
