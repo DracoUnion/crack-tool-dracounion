@@ -565,21 +565,19 @@ def cmd_listing(args) -> int:
     if not pe.valid:
         print(f"invalid PE: {pe.error}")
         return EXIT_FAILURE
-    # 从入口点开始 (或 .text 节区)
-    sec = pe.section_containing_va(pe.entry) if pe.entry else None
-    if sec is None and pe.sections:
-        sec = pe.sections[0]
+    # 定位 .text 段 (与 disasm 一致), 反汇编整段
+    sec = _find_text_section(pe)
     if sec is None:
-        print("no section to disassemble")
+        print("no .text section to disassemble")
         return EXIT_FAILURE
     off = sec.raw_address
+    size = sec.raw_size or sec.virtual_size
     va = pe.base + sec.virtual_address
     buf = pe._buf
     arch = "x64" if pe.bits == 64 else "x86"
     dis = disasm_mod.Disassembler(arch=arch, bits=pe.bits)
-    # 限制字节数
-    limit = sec.raw_size
-    insns = dis.disasm(buf[off:off + limit], va=va, count=args.count)
+    insns = dis.disasm(buf[off:off + size], va=va,
+                       count=0xFFFFFFFF, max_bytes=size)
     lines: List[str] = []
     lines.append("; W32Dasm-style listing (wizdasm)")
     lines.append(f"; file={args.file}  arch={arch} bits={pe.bits}")
@@ -905,9 +903,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--bits", type=int, default=32, choices=[32, 64])
     ap = sub.add_parser("entry", help="从入口点反汇编 (需 capstone)")
     ap.add_argument("file"); ap.add_argument("--count", type=int, default=32)
-    ap = sub.add_parser("listing", help="生成 W32Dasm 风格清单 (需 capstone)")
+    ap = sub.add_parser("listing", help="生成 W32Dasm 风格清单, 反汇编整个 .text 段 (需 capstone)")
     ap.add_argument("file"); ap.add_argument("output", nargs="?", default=None)
-    ap.add_argument("--count", type=int, default=256)
     ap = sub.add_parser("xrefs", help="扫描对地址的 CALL/JMP 交叉引用 (需 capstone)")
     ap.add_argument("file"); ap.add_argument("addr", help="目标地址 (0x..)")
     ap.add_argument("--count", type=int, default=512)
