@@ -171,8 +171,9 @@ class CFG:
     entry: int = 0
     successors: Dict[int, List[int]] = field(default_factory=dict)
     predecessors: Dict[int, List[int]] = field(default_factory=dict)
-    dominators: Dict[int, int] = field(default_factory=dict)      # 块 -> 最近支配块
+    dominators: Dict[int, int] = field(default_factory=dict)      # 块 -> 立即支配块 (idom)
     dom_children: Dict[int, List[int]] = field(default_factory=dict)  # 支配树
+    dom_sets: Dict[int, set] = field(default_factory=dict)         # 完整支配集合
 
     @classmethod
     def build(cls, fn: "Function") -> "CFG":

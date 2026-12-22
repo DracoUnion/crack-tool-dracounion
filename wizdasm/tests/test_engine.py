@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from wizdasm import engine  # noqa: E402
+from wizdasm.engine import cfg as engine_cfg  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -32,6 +33,26 @@ def test_stage1_program():
     for b in fn.blocks:
         assert b.statements
     print(engine.program_summary(p))
+    assert True
+
+
+def test_stage2_cfg_dominators():
+    p = engine.decompile_text_to_program(_ASM_LOOP, name="sum_loop")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    B0, B1 = 0x401000, 0x401004
+    # 出边: B0 fall-through -> B1; B1 条件跳回自身
+    assert B1 in g.successors[B0]
+    assert B1 in g.successors[B1]
+    # 支配: B0 (入口) 支配 B1; idom(B1) == B0
+    assert B0 in g.dom_sets[B1]
+    assert g.dominators[B1] == B0
+    # 自然循环: 只有 0x401004 的自后跳是一条后跳边 (0x40100c 结束于 ret, 无出边)
+    loops = engine_cfg.natural_loops(g)
+    headers = {h for h, _ in loops}
+    assert B1 in headers
+    assert 0x40100C not in headers
+    print("stage2 loops:", [(hex(h), [hex(x) for x in b]) for h, b in loops])
     assert True
 
 

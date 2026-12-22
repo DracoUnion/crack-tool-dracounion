@@ -144,13 +144,16 @@ def build_program(text: str, arch: str = "x64", bits: int = 64,
             return None
         return v if v in addr_of else None
 
-    # 块起点 = 入口 + 所有能解析到某行的跳/分支目标
+    # 块起点 = 入口 + 跳/分支目标 + 每条分支后的 fall-through 指令
     starts = {entry}
-    for r in raws:
-        if r.mnem in _BRANCH and r.ops:
-            t = resolve(r.ops[0])
-            if t is not None:
-                starts.add(t)
+    for i, r in enumerate(raws):
+        if r.mnem in _BRANCH:
+            if r.ops:
+                t = resolve(r.ops[0])
+                if t is not None:
+                    starts.add(t)
+            if i + 1 < len(raws):
+                starts.add(raws[i + 1].addr)
 
     blocks: List[BasicBlock] = []
     cur: Optional[BasicBlock] = None
