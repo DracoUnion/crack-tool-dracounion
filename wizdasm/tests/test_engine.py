@@ -11,6 +11,8 @@ from wizdasm.engine import cflow as engine_cflow  # noqa: E402
 from wizdasm.engine import dflow as engine_dflow  # noqa: E402
 from wizdasm.engine import liveness as engine_liveness  # noqa: E402
 from wizdasm.engine import vars as engine_vars  # noqa: E402
+from wizdasm.engine import types as engine_types  # noqa: E402
+from wizdasm.engine import signature as engine_sig  # noqa: E402
 
 
 _ASM_LOOP = """\
@@ -130,6 +132,30 @@ def test_stage6_variables():
     assert "rax" in vs.reg_name.values()
     assert any(v.startswith("local_") for v in vs.mem_name.values()), vs.mem_name
     print("stage6 locals:", vs.locals, "mem:", vs.mem_name)
+    assert True
+
+
+def test_stage7_types():
+    asm = "00401000: 48 8d 1d 00 00 00 00 lea rbx, [rip]\n00401007: b8 05 00 00 00 mov eax, 5\n0040100c: c3 ret\n"
+    p = engine.decompile_text_to_program(asm, name="f")
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    ty = engine_types.analyze(fn, g, bits=64)
+    assert ty.var_type.get("rbx") == "void *", ty.var_type
+    assert ty.type_of("rax", "long") == "long"
+    print("stage7 types:", ty.var_type)
+    assert True
+
+
+def test_stage8_signature():
+    # 32 位: [ebp+8] 是第一个栈参数
+    asm = "00401000: 8b 45 08 mov eax, [ebp+8]\n00401003: c3 ret\n"
+    p = engine.decompile_text_to_program(asm, name="f", bits=32)
+    fn = p.functions[0]
+    g = engine_cfg.build(fn)
+    sig = engine_sig.analyze(fn, g, bits=32)
+    assert ("a0", "int") in sig.params, sig.params
+    print("stage8 params:", sig.params, sig.c_decl("f"))
     assert True
 
 
