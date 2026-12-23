@@ -1038,7 +1038,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--arch", default="x64", choices=["x86", "x64", "arm", "arm64"])
     ap.add_argument("--bits", type=int, default=64, choices=[32, 64])
     ap.add_argument("--name", default="func", help="C 函数名 (默认 func)")
-    ap.add_argument("--output", default=None, help="写出 C 文件 (默认打印到 stdout)")
+    ap.add_argument("output", nargs="?", help="写出 C 文件 (默认打印到 stdout)")
     ap.add_argument("--linear", action="store_true",
                    help="用旧的线性反编译器 (默认用 snowman 引擎)")
     ap.add_argument("--quiet", "-q", action="store_true",
