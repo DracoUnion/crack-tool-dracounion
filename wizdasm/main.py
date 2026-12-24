@@ -514,30 +514,37 @@ def cmd_disasm(args) -> int:
         size = sec.raw_size or sec.virtual_size
         va = pe.base + sec.virtual_address
         count = args.count if args.count is not None else 0xFFFFFFFF
-        print(f"Disasm {sec.name or '(text)'} @ 0x{va:X} "
-              f"({size} bytes, arch={arch}, bits={pe.bits}):")
-        insns = dis.disasm(buf[off:off + size], va=va,
-                           count=count, max_bytes=size)
+        end = off + size
+        sec_name = f"{sec.name or '(text)'} @ 0x{va:X}"
+    else:
+        try:
+            addr = int(args.addr, 0)
+        except ValueError:
+            print("invalid address")
+            return EXIT_FAILURE
+        off, va = _resolve_disasm_va(pe, addr)
+        size = None
+        end = None
+        if off is None:
+            print("address not mappable")
+            return EXIT_FAILURE
+        count = args.count if args.count is not None else 32
+        sec_name = f"@ 0x{va:X}"
+
+    print(f"Disasm {sec_name}"
+            f"({size} bytes, arch={arch}, bits={pe.bits}):")
+    insns = dis.disasm(buf[off:end], va=va,
+                        count=count, max_bytes=size)
+    
+    if args.output:
+        with open(args.output, 'w', encoding='utf8') as f:
+            for ins in insns:
+                f.write(f"  {ins}\n")
+        print(f"disasm written -> {args.output}")
+    else:
         for ins in insns:
             print(f"  {ins}")
-        return EXIT_SUCCESS
-
-    try:
-        addr = int(args.addr, 0)
-    except ValueError:
-        print("invalid address")
-        return EXIT_FAILURE
-    off, va = _resolve_disasm_va(pe, addr)
-    if off is None:
-        print("address not mappable")
-        return EXIT_FAILURE
-    count = args.count if args.count is not None else 32
-    insns = dis.disasm(buf[off:], va=va, count=count)
-    print(f"Disasm @ 0x{va:X} (arch={arch}, bits={pe.bits}):")
-    for ins in insns:
-        print(f"  {ins}")
     return EXIT_SUCCESS
-
 
 def cmd_entry(args) -> int:
     if not disasm_mod.Disassembler.available():
@@ -967,7 +974,8 @@ def build_parser() -> argparse.ArgumentParser:
     # 反汇编
     ap = sub.add_parser("disasm", help="从地址反汇编 (需 capstone); 无 addr 时反汇编整个 .text 段")
     ap.add_argument("file")
-    ap.add_argument("addr", nargs="?", default=None,
+    ap.add_argument("output", nargs="?", help="输出文件 (默认打印到 stdout)")
+    ap.add_argument("--addr", default=None,
                    help="RVA/VA (0x..); 省略则从 .text 段起点反汇编")
     ap.add_argument("--count", type=int, default=None,
                    help="指令数; 省略 addr 与 count 时反汇编整个 .text 段")
