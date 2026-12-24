@@ -21,8 +21,7 @@ Draco Union 逆向/破解工具集：把分散在各处（`crack-tool-py` 等）
 ## 通用约定
 
 - **运行环境**：Python 3（纯标准库；GUI 工具需 `pip install PySide6`；wizdasm 反汇编子命令可选 `pip install capstone`；wizcrypto AES 子命令可选 `pip install cryptography`）。
-- **调用方式**：`python -m <项目> <子命令> [参数]`，或 `python <项目>/main.py ...`。
-  例外：`wizdasm` 与 `wizpeid` 无 `__main__` 入口，使用 `python wizdasm/main.py ...`、`python wizpeid/main.py ...`。
+- **调用方式**：`python -m <项目> <子命令> [参数]`，或 `python <项目>/main.py ...`。所有子项目均提供 `__main__` 入口，`python -m` 调用方式统一可用。
 - **参数序兼容**：`wizpacker` / `wizpefix` / `wizunpacker` 同时支持 `crack-tool-py` 风格 `<文件> <子命令>`（首参为已存在文件且次参为已知子命令时自动交换）。
 - **退出码**：`0` 成功、`1` 失败、`2` 用法错误（各工具一致）。
 - **自检**：多数工具带 `--selftest` 或独立 `test_*.py`，无需外部文件即可验证。
