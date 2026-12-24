@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizcrypto"
+version = "1.0.0"
+description = "统一 Python CLI 密码学工具箱 (pure stdlib)"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+aes = ["cryptography"]
+
+[project.scripts]
+wizcrypto = "wizcrypto.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizcrypto"]
+package-dir = { "wizcrypto" = "." }

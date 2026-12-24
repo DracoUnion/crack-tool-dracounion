@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizpacket"
+version = "1.0.0"
+description = "统一网络封包 Python GUI 工具 (PySide6)"
+readme = "README.md"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = ["PySide6"]
+
+[project.scripts]
+wizpacket = "wizpacket.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizpacket"]
+package-dir = { "wizpacket" = "." }

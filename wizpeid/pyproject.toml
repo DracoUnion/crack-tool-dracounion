@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizpeid"
+version = "1.0.0"
+description = "合并型 PE 查壳/检测工具 (Python CLI)"
+readme = "README.md"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+wizpeid = "wizpeid.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizpeid"]
+package-dir = { "wizpeid" = "." }
+
+[tool.setuptools.package-data]
+# 默认 PEiD 签名数据库 (随包分发)
+wizpeid = ["userdb.txt"]

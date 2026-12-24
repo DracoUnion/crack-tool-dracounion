@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizdnet"
+version = "1.0.0"
+description = "统一 Python .NET CLI 工具箱 (纯标准库)"
+readme = "README.md"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+wizdnet = "wizdnet.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizdnet", "wizdnet.reactor"]
+package-dir = { "wizdnet" = "." }

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizeditor"
+version = "1.0.0"
+description = "统一 Python GUI 编辑器工具箱 (PySide6)"
+readme = "README.md"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = ["PySide6"]
+
+[project.scripts]
+wizeditor = "wizeditor.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizeditor"]
+package-dir = { "wizeditor" = "." }

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizdasm"
+version = "0.1.0"
+description = "统一 Python CLI 反汇编/二进制分析工具"
+readme = "README.md"
+authors = [{ name = "DracoUnion" }]
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+capstone = ["capstone"]
+
+[project.scripts]
+wizdasm = "wizdasm.main:main"
+
+[project.urls]
+Repository = "https://github.com/DracoUnion/crack-tool-dracounion"
+
+[tool.setuptools]
+# pyproject.toml 与包目录同级 (包即本目录本身), 故将包目录映射到 "."
+packages = ["wizdasm", "wizdasm.engine"]
+package-dir = { "wizdasm" = "." }
